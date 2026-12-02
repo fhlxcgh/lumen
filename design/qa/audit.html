@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>audit</title>
+<style>
+  body{margin:0;font:12px/1.55 ui-monospace,Consolas,monospace;background:#0B1220;color:#d8e4f2;padding:10px}
+  pre{margin:0;white-space:pre-wrap}
+  iframe{position:fixed;left:-9999px;top:0;border:0}
+  .ok{color:#5BE0A8}.bad{color:#FF7A6B}
+</style></head><body>
+<pre id="out">running…</pre>
+<iframe id="f"></iframe>
+<script>
+var p=new URLSearchParams(location.search), w=+(p.get('w')||1440), h=+(p.get('h')||900), src=p.get('src')||'/index.html';
+var f=document.getElementById('f'), out=document.getElementById('out'), logs=[];
+f.style.width=w+'px'; f.style.height=h+'px';
+function report(){
+  var d=f.contentDocument, win=f.contentWindow, de=d.documentElement, L=[];
+  var over=de.scrollWidth-de.clientWidth;
+  L.push('viewport '+win.innerWidth+'x'+win.innerHeight+'  scrollW '+de.scrollWidth+' clientW '+de.clientWidth+' overflow '+(over>0?'<span class="bad">'+over+'px</span>':'<span class="ok">0 ✓</span>')+'  docH '+de.scrollHeight);
+  var cards=d.querySelectorAll('.card'), shown=d.querySelectorAll('.card:not([hidden])').length;
+  L.push('cards '+shown+'/'+cards.length+'  count「'+(d.getElementById('catalogCount')||{}).textContent+'」');
+  var nav=d.getElementById('nav');
+  L.push('nav scrolled='+nav.getAttribute('data-scrolled')+' forceSolid='+nav.getAttribute('data-force-solid'));
+  var top=win.getComputedStyle(d.querySelector('.nav__layer--top')).opacity, sol=win.getComputedStyle(d.querySelector('.nav__layer--solid')).opacity;
+  L.push('layer opacity top='+top+' solid='+sol);
+  L.push('--pad-page= '+win.getComputedStyle(de).getPropertyValue('--pad-page')+'  containerW='+d.querySelector('.container').getBoundingClientRect().width.toFixed(0)+'  gridCols='+win.getComputedStyle(d.getElementById('productGrid')).gridTemplateColumns.split(' ').length);
+  L.push('card borderTopWidth='+win.getComputedStyle(cards[0]).borderTopWidth+'  subsVisible='+(win.getComputedStyle(cards[0].querySelector('.card__sub')).display!=='none'));
+  var off=[];
+  Array.prototype.forEach.call(d.body.querySelectorAll('body *'),function(el){var r=el.getBoundingClientRect(); if(r.width>0&&r.right>de.clientWidth+1.5&&!el.closest('.filters')&&!el.classList.contains('aurora__blob')&&!el.closest('.scene__bg')) off.push(el.tagName.toLowerCase()+'.'+(el.className||'')+'@'+Math.round(r.right));});
+  L.push('溢出(排除故意滚动/裁切): '+(off.length?'<span class="bad">'+off.slice(0,5).join(' | ')+'</span>':'<span class="ok">无 ✓</span>'));
+  L.push('errors: '+(logs.length?'<span class="bad">'+logs.join(' | ')+'</span>':'<span class="ok">无 ✓</span>'));
+  out.innerHTML=L.join('\n'); document.title='audit w='+w+' over='+over+' err='+logs.length;
+}
+f.addEventListener('load',function(){
+  var win=f.contentWindow;
+  win.addEventListener('error',function(e){logs.push('ERR '+(e.message||'')+' @'+(e.lineno||''));report();});
+  win.addEventListener('unhandledrejection',function(e){logs.push('REJ '+e.reason);report();});
+  var ce=win.console.error; win.console.error=function(){logs.push('console.error'); report(); ce.apply(win.console,arguments);};
+  setTimeout(report,500); setTimeout(report,1500);
+});
+f.setAttribute('src',src);
+</script></body></html>

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F8FC">
+<title>运营后台 · LUMEN</title>
+<link rel="stylesheet" href="/assets/theme.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="topbar__brand" href="/"><span class="topbar__mark" aria-hidden="true"></span>LUMEN <span class="t-micro" style="letter-spacing:.14em;text-transform:uppercase">Console</span></a>
+  <nav class="topbar__nav" aria-label="快捷导航">
+    <a href="/">店铺首页</a>
+    <a href="/mock/carrier" target="_blank" rel="noopener">承运商台</a>
+    <a href="/account.html">买家视角</a>
+  </nav>
+</header>
+
+<main class="wrap page">
+  <!-- 令牌门 -->
+  <section id="gate" class="auth-card is-hidden">
+    <div class="panel">
+      <h1 class="page__title" style="font-size:1.75rem">运营后台</h1>
+      <p class="page__desc u-mt-2">需要运营令牌（服务端 <span class="mono">ADMIN_TOKEN</span>）才能访问订单、发货与退款审核。</p>
+      <form id="gateForm" class="stack u-mt-5">
+        <div class="field">
+          <label class="field__label" for="adminToken">运营令牌</label>
+          <input class="input" id="adminToken" type="password" placeholder="lumen-dev-admin-token" autocomplete="off">
+          <p class="field__hint">本地开发默认值见项目根目录 .env.example</p>
+        </div>
+        <button class="btn-primary btn-block" type="submit">进入后台</button>
+        <p class="form-msg" id="gateMsg" role="status"></p>
+      </form>
+    </div>
+  </section>
+
+  <section id="console" class="is-hidden stack">
+    <div class="page__head">
+      <div>
+        <p class="t-micro">Operations</p>
+        <h1 class="page__title">运营后台</h1>
+        <p class="page__desc" id="drivers">支付 / 物流驱动：—</p>
+      </div>
+      <div class="row">
+        <button class="btn-ghost" type="button" id="reloadBtn">刷新数据</button>
+        <button class="btn-quiet" type="button" id="signOut">更换令牌</button>
+      </div>
+    </div>
+
+    <div class="layout-2">
+      <div class="stack">
+        <section class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">订单</h2>
+            <select class="select" id="statusFilter" style="width:auto;min-height:38px;padding:6px 12px;font-size:var(--fs-caption)">
+              <option value="">全部状态</option>
+              <option value="pending_payment">待支付</option>
+              <option value="paid">已支付</option>
+              <option value="shipped">已发货</option>
+              <option value="delivered">已签收</option>
+              <option value="refunding">退款中</option>
+              <option value="refunded">已退款</option>
+              <option value="cancelled">已取消</option>
+            </select>
+          </div>
+          <div class="table__scroll">
+            <table class="table">
+              <thead><tr><th>订单</th><th>状态</th><th>金额</th><th>运单</th><th class="t-right">操作</th></tr></thead>
+              <tbody id="orderRows"><tr><td colspan="5" class="t-muted">加载中…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">运单</h2><span class="t-micro" id="shipCount"></span></div>
+          <div class="table__scroll">
+            <table class="table">
+              <thead><tr><th>运单</th><th>状态</th><th>创建时间</th><th class="t-right">操作</th></tr></thead>
+              <tbody id="shipRows"><tr><td colspan="4" class="t-muted">加载中…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">退款审核</h2><span class="t-micro" id="refundCount"></span></div>
+          <div class="table__scroll">
+            <table class="table">
+              <thead><tr><th>退款单</th><th>订单 / 金额</th><th>状态</th><th class="t-right">操作</th></tr></thead>
+              <tbody id="refundRows"><tr><td colspan="4" class="t-muted">加载中…</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <aside class="stack">
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">经营概览</h2></div>
+          <div class="sum-row"><span>已支付订单</span><span class="price" id="statOrders">—</span></div>
+          <div class="sum-row sum-row--total"><span>成交金额</span><span class="price" id="statRevenue">—</span></div>
+          <div class="divider"></div>
+          <p class="field__label">状态分布</p>
+          <div class="row u-gap-2 u-mt-2" id="statStatus"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">低库存预警</h2></div>
+          <div id="lowStock" class="stack u-gap-2"><p class="t-micro">—</p></div>
+        </section>
+
+        <section class="panel" style="background:linear-gradient(160deg,#F7FBFF,#EFF7FE)">
+          <p class="t-micro" style="color:var(--ink-700);line-height:1.65">
+            发货：支付成功后系统已自动向承运商下单；此处可补单或推进轨迹。<br>
+            退款：买家申请 → 此处审核 → 调用支付适配器退款 → 库存自动回补。
+          </p>
+        </section>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<script src="/assets/api.js"></script>
+<script>
+(function () {
+  'use strict';
+  var L = window.Lumen;
+  var $ = function (id) { return document.getElementById(id); };
+  var TOKEN_KEY = 'lumen:admin';
+  var token = '';
+
+  function adminApi(path, opts) {
+    var options = opts || {};
+    options.headers = Object.assign({ 'x-admin-token': token }, options.headers || {});
+    return L.api(path, options);
+  }
+
+  function showConsole() {
+    $('gate').classList.add('is-hidden');
+    $('console').classList.remove('is-hidden');
+    loadAll();
+  }
+
+  function showGate(msg) {
+    $('console').classList.add('is-hidden');
+    $('gate').classList.remove('is-hidden');
+    if (msg) {
+      $('gateMsg').setAttribute('data-tone', 'error');
+      $('gateMsg').textContent = msg;
+    }
+  }
+
+  function loadAll() {
+    adminApi('/api/admin/stats').then(renderStats).catch(handleError);
+    loadOrders();
+    loadShipments();
+    loadRefunds();
+    fetch('/api/health').then(function (r) { return r.json(); }).then(function (j) {
+      $('drivers').textContent = '支付驱动 ' + j.data.paymentDriver + ' · 物流驱动 ' + j.data.logisticsDriver + ' · 商品 ' + j.data.products + ' 条';
+    }).catch(function () {});
+  }
+
+  function handleError(err) {
+    if (err.status === 403) { showGate('运营令牌无效，请检查 ADMIN_TOKEN'); return; }
+    L.toast(err.message, 'error');
+  }
+
+  function renderStats(s) {
+    $('statOrders').textContent = s.paidOrders + ' 笔';
+    $('statRevenue').textContent = L.money(s.revenueCents);
+    $('statStatus').innerHTML = Object.keys(s.ordersByStatus).map(function (k) {
+      return '<span class="chip chip--' + k + '">' + L.statusLabel(k) + ' ' + s.ordersByStatus[k] + '</span>';
+    }).join('') || '<span class="t-micro">暂无订单</span>';
+    $('lowStock').innerHTML = s.lowStock.length ? s.lowStock.map(function (i) {
+      return '<div class="row row--between"><span class="t-muted" style="font-size:var(--fs-body-sm)">' + L.esc(i.name) + '</span>' +
+        '<span class="chip ' + (i.stock <= 5 ? 'chip--failed' : 'chip--pending_payment') + '">剩 ' + i.stock + '</span></div>';
+    }).join('') : '<p class="t-micro">库存充足</p>';
+  }
+
+  function loadOrders() {
+    var status = $('statusFilter').value;
+    adminApi('/api/admin/orders' + (status ? '?status=' + status : '')).then(function (list) {
+      if (!list.length) { $('orderRows').innerHTML = '<tr><td colspan="5" class="t-muted">暂无订单</td></tr>'; return; }
+      $('orderRows').innerHTML = list.map(function (o) {
+        var canShip = ['paid', 'shipped'].includes(o.status) && !o.trackingNo;
+        return '<tr>' +
+          '<td><a class="mono" href="/order.html?no=' + encodeURIComponent(o.orderNo) + '" target="_blank" rel="noopener">' + o.orderNo + '</a>' +
+          '<div class="t-micro">' + L.esc(o.email) + ' · ' + L.dateTime(o.createdAt) + '</div></td>' +
+          '<td><span class="chip chip--' + o.status + '">' + L.statusLabel(o.status) + '</span></td>' +
+          '<td class="price">' + L.money(o.totalCents) + '</td>' +
+          '<td>' + (o.trackingNo ? '<span class="mono t-micro">' + L.esc(o.trackingNo) + '</span>' : '<span class="t-micro">—</span>') + '</td>' +
+          '<td class="t-right">' + (canShip
+            ? '<button class="btn-sm" data-ship="' + o.orderNo + '">补出运单</button>'
+            : '<span class="t-micro">—</span>') + '</td>' +
+        '</tr>';
+      }).join('');
+    }).catch(handleError);
+  }
+
+  function loadShipments() {
+    adminApi('/api/admin/shipments').then(function (list) {
+      $('shipCount').textContent = list.length + ' 条';
+      if (!list.length) { $('shipRows').innerHTML = '<tr><td colspan="4" class="t-muted">暂无运单</td></tr>'; return; }
+      $('shipRows').innerHTML = list.map(function (s) {
+        return '<tr>' +
+          '<td><span class="mono">' + s.trackingNo + '</span><div class="t-micro">' + L.esc(s.carrierName) + ' · ' + s.orderNo + '</div></td>' +
+          '<td><span class="chip chip--' + s.status + '">' + s.statusLabel + '</span></td>' +
+          '<td class="t-micro">' + L.dateTime(s.createdAt) + '</td>' +
+          '<td class="t-right">' + (s.status === 'delivered'
+            ? '<span class="t-micro">已签收</span>'
+            : '<button class="btn-sm" data-advance="' + s.trackingNo + '">推进轨迹</button>') + '</td>' +
+        '</tr>';
+      }).join('');
+    }).catch(handleError);
+  }
+
+  function loadRefunds() {
+    adminApi('/api/admin/refunds').then(function (list) {
+      $('refundCount').textContent = list.filter(function (r) { return r.status === 'requested'; }).length + ' 待处理';
+      if (!list.length) { $('refundRows').innerHTML = '<tr><td colspan="4" class="t-muted">暂无退款申请</td></tr>'; return; }
+      $('refundRows').innerHTML = list.map(function (r) {
+        return '<tr>' +
+          '<td><span class="mono">' + r.refundNo + '</span><div class="t-micro">' + L.esc(r.reason) + '</div></td>' +
+          '<td><span class="mono t-micro">' + r.orderNo + '</span><div class="price">' + L.money(r.amountCents) + '</div></td>' +
+          '<td><span class="chip chip--' + r.status + '">' + ({ requested: '待审核', succeeded: '已退款', rejected: '已驳回' }[r.status] || r.status) + '</span></td>' +
+          '<td class="t-right">' + (r.status === 'requested'
+            ? '<div class="row u-gap-2" style="justify-content:flex-end"><button class="btn-sm" data-approve="' + r.refundNo + '">通过</button>' +
+              '<button class="btn-sm btn-sm--danger" data-reject="' + r.refundNo + '">驳回</button></div>'
+            : '<span class="t-micro">' + (r.providerRefundNo || '—') + '</span>') + '</td>' +
+        '</tr>';
+      }).join('');
+    }).catch(handleError);
+  }
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-ship], button[data-advance], button[data-approve], button[data-reject]');
+    if (!btn) return;
+    var original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '处理中…';
+
+    var p;
+    if (btn.dataset.ship) {
+      p = adminApi('/api/admin/orders/' + btn.dataset.ship + '/ship', { method: 'POST', body: {} });
+    } else if (btn.dataset.advance) {
+      p = adminApi('/api/admin/shipments/' + btn.dataset.advance + '/advance', { method: 'POST', body: {} });
+    } else if (btn.dataset.approve) {
+      p = adminApi('/api/admin/refunds/' + btn.dataset.approve + '/approve', { method: 'POST', body: {} });
+    } else {
+      p = adminApi('/api/admin/refunds/' + btn.dataset.reject + '/reject', { method: 'POST', body: { note: '客服审核未通过' } });
+    }
+
+    p.then(function () {
+      L.toast('操作成功', 'success');
+      loadAll();
+    }).catch(function (err) {
+      btn.disabled = false;
+      btn.textContent = original;
+      L.toast(err.message, 'error');
+    });
+  });
+
+  $('gateForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    token = $('adminToken').value.trim();
+    $('gateMsg').textContent = '';
+    adminApi('/api/admin/stats').then(function () {
+      try { localStorage.setItem(TOKEN_KEY, token); } catch (err) { /* noop */ }
+      showConsole();
+    }).catch(function (err) {
+      $('gateMsg').setAttribute('data-tone', 'error');
+      $('gateMsg').textContent = err.message;
+    });
+  });
+
+  $('statusFilter').addEventListener('change', loadOrders);
+  $('reloadBtn').addEventListener('click', loadAll);
+  $('signOut').addEventListener('click', function () {
+    token = '';
+    try { localStorage.removeItem(TOKEN_KEY); } catch (err) { /* noop */ }
+    showGate();
+  });
+
+  var saved = '';
+  try { saved = localStorage.getItem(TOKEN_KEY) || ''; } catch (err) { saved = ''; }
+  if (saved) {
+    token = saved;
+    adminApi('/api/admin/stats').then(showConsole).catch(function () { showGate('登录已失效，请重新输入令牌'); });
+  } else {
+    showGate();
+  }
+}());
+</script>
+</body>
+</html>

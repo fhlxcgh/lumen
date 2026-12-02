@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>layout</title>
+<style>html,body{margin:0;background:#dfe7f0}#wrap{position:absolute;left:0;top:0;transform-origin:top left}iframe{border:0;display:block;background:#fff}</style>
+</head><body>
+<div id="wrap"><iframe id="f"></iframe></div>
+<script>
+var p=new URLSearchParams(location.search);
+var src=p.get('src')||'/index.html', w=+(p.get('w')||375), h=+(p.get('h')||770), sy=+(p.get('sy')||0);
+var f=document.getElementById('f'), wrap=document.getElementById('wrap');
+var s=Math.min(1, window.innerWidth/w);
+f.style.width=w+'px'; f.style.height=h+'px'; wrap.style.transform='scale('+s+')';
+document.documentElement.style.height=(h*s)+'px';
+f.setAttribute('src', src);
+f.addEventListener('load',function(){ try{ f.contentWindow.scrollTo(0,sy); }catch(e){} });
+document.title='layout '+w+'x'+h+' @'+s.toFixed(2)+' sy='+sy;
+</script></body></html>

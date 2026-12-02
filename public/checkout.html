@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F8FC">
+<title>结算 · LUMEN</title>
+<link rel="stylesheet" href="/assets/theme.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="topbar__brand" href="/"><span class="topbar__mark" aria-hidden="true"></span>LUMEN</a>
+  <nav class="topbar__nav" aria-label="快捷导航">
+    <a href="/">继续购物</a>
+    <a href="/account.html">我的订单</a>
+  </nav>
+</header>
+
+<main class="wrap page">
+  <div class="page__head">
+    <div>
+      <h1 class="page__title">结算</h1>
+      <p class="page__desc">价格与库存由服务端实时校验，付款后自动向承运商下单。</p>
+    </div>
+    <ol class="steps" aria-label="结算进度">
+      <li class="steps__item" data-state="active"><span class="steps__dot">1</span>确认订单</li>
+      <li class="steps__bar" aria-hidden="true"></li>
+      <li class="steps__item"><span class="steps__dot">2</span>支付</li>
+      <li class="steps__bar" aria-hidden="true"></li>
+      <li class="steps__item"><span class="steps__dot">3</span>发货签收</li>
+    </ol>
+  </div>
+
+  <div id="boot" class="panel" aria-live="polite">
+    <div class="skeleton" style="height:18px;width:180px"></div>
+    <div class="skeleton u-mt-4" style="height:96px"></div>
+  </div>
+
+  <div id="content" class="layout-2 is-hidden">
+    <div class="stack">
+      <!-- 收货信息 -->
+      <section class="panel" id="addressPanel">
+        <div class="panel__head">
+          <div>
+            <h2 class="panel__title">收货信息</h2>
+            <p class="panel__desc">中国大陆全境配送 · 工作日 16:00 前下单当日发出</p>
+          </div>
+        </div>
+
+        <div id="savedAddresses" class="stack is-hidden"></div>
+
+        <form id="addressForm" class="form-grid" novalidate>
+          <div class="field">
+            <label class="field__label" for="receiver">收货人</label>
+            <input class="input" id="receiver" name="receiver" autocomplete="name" placeholder="张三" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="phone">手机号</label>
+            <input class="input" id="phone" name="phone" inputmode="numeric" autocomplete="tel" placeholder="13800138000" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="province">省 / 直辖市</label>
+            <select class="select" id="province" name="province" required></select>
+          </div>
+          <div class="field">
+            <label class="field__label" for="city">城市</label>
+            <input class="input" id="city" name="city" autocomplete="address-level2" placeholder="乐山市" required>
+          </div>
+          <div class="field">
+            <label class="field__label" for="district">区 / 县</label>
+            <input class="input" id="district" name="district" autocomplete="address-level3" placeholder="市中区" required>
+          </div>
+          <div class="field field--full">
+            <label class="field__label" for="detail">详细地址</label>
+            <input class="input" id="detail" name="detail" autocomplete="street-address" placeholder="街道、门牌号、楼层房间号" required>
+          </div>
+          <p class="field__hint field--full" id="shipHint">运费将在填写省份后计算。</p>
+        </form>
+      </section>
+
+      <!-- 支付方式 -->
+      <section class="panel">
+        <div class="panel__head">
+          <div>
+            <h2 class="panel__title">支付方式</h2>
+            <p class="panel__desc" id="payDriverNote">沙箱支付：确认后走真实签名回调链路，不产生真实扣款</p>
+          </div>
+        </div>
+        <div class="stack u-gap-2" id="channelList" role="radiogroup" aria-label="支付方式"></div>
+      </section>
+    </div>
+
+    <!-- 金额摘要 -->
+    <aside class="stack">
+      <section class="panel">
+        <div class="panel__head">
+          <h2 class="panel__title">订单摘要</h2>
+          <a class="t-micro" href="/">修改购物车</a>
+        </div>
+        <div id="summaryLines"></div>
+
+        <div class="divider"></div>
+
+        <form class="row u-gap-2" id="couponForm">
+          <input class="input" id="couponInput" placeholder="优惠码 / 礼品卡" aria-label="优惠码" autocomplete="off" style="flex:1 1 140px">
+          <button class="btn-ghost" type="submit" style="min-height:46px;padding-inline:16px">应用</button>
+        </form>
+        <p class="t-micro u-mt-2" id="couponState">可用：LUMEN50（满 ¥499 减 ¥50）、FREESHIP（免运费）</p>
+
+        <div class="divider"></div>
+
+        <div class="sum-row"><span>商品小计</span><span class="price" id="sumSubtotal">¥0</span></div>
+        <div class="sum-row"><span>运费</span><span class="price" id="sumShipping">—</span></div>
+        <div class="sum-row" id="discountRow"><span>优惠</span><span class="price sum-row__neg" id="sumDiscount">—</span></div>
+        <div class="sum-row sum-row--total"><span>应付合计</span><span class="price" id="sumTotal">¥0</span></div>
+
+        <button class="btn-primary btn-block u-mt-4" type="button" id="submitBtn">提交订单并支付</button>
+        <p class="form-msg u-mt-3" id="formMsg" role="status"></p>
+        <p class="t-micro">提交即表示同意《LUMEN 服务条款》与《隐私政策》。支持 30 天无理由退换。</p>
+      </section>
+
+      <section class="panel" style="background:linear-gradient(160deg,#F7FBFF,#EFF7FE)">
+        <p class="t-micro" style="color:var(--ink-700);line-height:1.6">
+          本页所有金额均由服务端重新计算，客户端无法篡改价格；<br>
+          下单即锁定库存，30 分钟未支付自动释放。
+        </p>
+      </section>
+    </aside>
+  </div>
+
+  <section class="panel is-hidden" id="emptyState">
+    <div class="empty">
+      <span class="empty__icon" aria-hidden="true">🛍</span>
+      <p class="empty__title">购物车是空的</p>
+      <p class="empty__desc">先去挑一件喜欢的，再回来结算。</p>
+      <a class="btn-primary u-mt-3" href="/#catalog">去逛逛</a>
+    </div>
+  </section>
+</main>
+
+<script src="/assets/api.js"></script>
+<script>
+(function () {
+  'use strict';
+  var L = window.Lumen;
+  var PROVINCES = ['北京','天津','上海','重庆','河北','山西','辽宁','吉林','黑龙江','江苏','浙江','安徽','福建','江西','山东','河南','湖北','湖南','广东','广西','海南','四川','贵州','云南','陕西','甘肃','青海','宁夏','新疆','西藏','内蒙古','香港','澳门','台湾'];
+
+  var state = {
+    items: [], quote: null, addresses: [], selectedAddressId: '',
+    useNew: true, channel: 'wechat', coupon: '', submitting: false,
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function boot() {
+    if (!L.getToken()) {
+      location.replace('/account.html?next=' + encodeURIComponent('/checkout.html'));
+      return;
+    }
+    state.items = L.cart.get();
+    if (!state.items.length) {
+      $('boot').classList.add('is-hidden');
+      $('emptyState').classList.remove('is-hidden');
+      return;
+    }
+    fillProvinces();
+    bindEvents();
+    Promise.all([loadAddresses(), loadChannels()])
+      .then(function () { return refreshQuote(); })
+      .then(function () {
+        $('boot').classList.add('is-hidden');
+        $('content').classList.remove('is-hidden');
+        renderLines();
+      })
+      .catch(function (err) {
+        $('boot').innerHTML = '<div class="empty"><p class="empty__title">初始化失败</p><p class="empty__desc">' + L.esc(err.message) + '</p><a class="btn-ghost u-mt-3" href="/checkout.html">重试</a></div>';
+      });
+  }
+
+  function fillProvinces() {
+    var sel = $('province');
+    sel.innerHTML = '<option value="">请选择省份</option>' + PROVINCES.map(function (p) {
+      return '<option value="' + p + '">' + p + '</option>';
+    }).join('');
+    sel.value = '四川';
+  }
+
+  function renderLines() {
+    $('summaryLines').innerHTML = state.items.map(function (it) {
+      var p = (state.quote && state.quote.lines.find(function (l) { return l.skuId === it.id; })) || null;
+      var art = p ? p.art : '#art-halo';
+      var name = p ? p.name : it.name;
+      var meta = (p ? p.skuName : it.color) + ' · ' + it.qty + ' 件';
+      var price = p ? p.lineTotalCents : it.price * 100 * it.qty;
+      return '<div class="line">' +
+        '<span class="line__thumb">' + L.artMarkup(art) + '</span>' +
+        '<div><p class="line__name">' + L.esc(name) + '</p><p class="line__meta">' + L.esc(meta) + '</p></div>' +
+        '<span class="line__price">' + L.money(price) + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  function provinceValue() { return $('province').value || ''; }
+
+  function refreshQuote() {
+    var body = { items: L.cart.toApiItems(state.items), couponCode: state.coupon || undefined, province: provinceValue() };
+    return L.api('/api/cart/quote', { method: 'POST', body: body }).then(function (q) {
+      state.quote = q;
+      renderSummary(q);
+      renderLines();
+      return q;
+    }).catch(function (err) {
+      if (err.code === 'OUT_OF_STOCK' || err.code === 'SKU_NOT_FOUND') {
+        L.toast(err.message + '，请返回购物车调整', 'error');
+      }
+      if (/COUPON/.test(err.code || '')) {
+        state.coupon = '';
+        $('couponInput').value = '';
+        $('couponState').textContent = err.message;
+        $('couponState').style.color = 'var(--danger-600)';
+        return refreshQuote();
+      }
+      throw err;
+    });
+  }
+
+  function renderSummary(q) {
+    $('sumSubtotal').textContent = L.money(q.subtotalCents);
+    $('sumShipping').textContent = q.shippingCents === 0 ? '免运费' : L.money(q.shippingCents);
+    $('discountRow').style.display = q.discountCents > 0 ? '' : 'none';
+    $('sumDiscount').textContent = '-' + L.money(q.discountCents);
+    $('sumTotal').textContent = L.money(q.totalCents);
+    $('shipHint').textContent = q.shipping.note + ' · 预计 ' + q.shipping.estimatedDays;
+
+    if (q.coupon) {
+      $('couponState').textContent = '已使用 ' + q.coupon.code + '：' + q.coupon.description;
+      $('couponState').style.color = 'var(--success-600)';
+    } else {
+      $('couponState').textContent = '可用：LUMEN50（满 ¥499 减 ¥50）、FREESHIP（免运费）';
+      $('couponState').style.color = '';
+    }
+  }
+
+  function loadAddresses() {
+    return L.api('/api/addresses').then(function (list) {
+      state.addresses = list;
+      renderAddresses();
+    }).catch(function () { /* 地址接口失败不阻断结算 */ });
+  }
+
+  function renderAddresses() {
+    var box = $('savedAddresses');
+    if (!state.addresses.length) { box.classList.add('is-hidden'); return; }
+    box.classList.remove('is-hidden');
+    var html = state.addresses.map(function (a, i) {
+      var checked = state.selectedAddressId === a.id || (!state.selectedAddressId && i === 0);
+      return '<label class="pay-channel" style="align-items:flex-start">' +
+        '<input type="radio" name="addr" value="' + a.id + '"' + (checked ? ' checked' : '') + '>' +
+        '<span><strong style="display:block;font-weight:600;color:var(--ink-900)">' + L.esc(a.receiver) + ' · ' + L.esc(a.phone) + '</strong>' +
+        '<span class="t-micro">' + L.esc(a.province + a.city + a.district + a.detail) + '</span></span>' +
+      '</label>';
+    }).join('');
+    box.innerHTML = '<p class="field__label">已保存地址</p>' + html +
+      '<label class="pay-channel" style="align-items:flex-start"><input type="radio" name="addr" value="__new"' +
+      (state.useNew ? ' checked' : '') + '><span><strong style="display:block;font-weight:600;color:var(--ink-900)">使用新地址</strong>' +
+      '<span class="t-micro">填写下方表单，提交后自动保存</span></span></label>';
+
+    if (!state.selectedAddressId && state.addresses.length) {
+      state.selectedAddressId = state.addresses[0].id;
+      state.useNew = false;
+      applyAddress(state.addresses[0]);
+    }
+    syncAddressMode();
+
+    box.addEventListener('change', function (e) {
+      if (e.target.name !== 'addr') return;
+      if (e.target.value === '__new') {
+        state.useNew = true;
+        state.selectedAddressId = '';
+        $('addressForm').reset();
+        $('province').value = '四川';
+      } else {
+        state.useNew = false;
+        state.selectedAddressId = e.target.value;
+        var a = state.addresses.find(function (x) { return x.id === e.target.value; });
+        if (a) applyAddress(a);
+      }
+      syncAddressMode();
+      refreshQuote().catch(function () {});
+    });
+  }
+
+  function applyAddress(a) {
+    $('receiver').value = a.receiver;
+    $('phone').value = a.phone;
+    $('province').value = a.province;
+    $('city').value = a.city;
+    $('district').value = a.district;
+    $('detail').value = a.detail;
+  }
+
+  function syncAddressMode() {
+    var form = $('addressForm');
+    Array.prototype.forEach.call(form.elements, function (el) {
+      if (state.useNew) el.removeAttribute('readonly');
+      else el.setAttribute('readonly', 'readonly');
+    });
+    form.style.opacity = state.useNew ? '1' : '.72';
+  }
+
+  function loadChannels() {
+    return L.api('/api/payments/channels').then(function (data) {
+      state.channel = data.channels[0].id;
+      $('channelList').innerHTML = data.channels.map(function (c, i) {
+        return '<label class="pay-channel"><input type="radio" name="channel" value="' + c.id + '"' + (i === 0 ? ' checked' : '') + '>' +
+          '<span>' + L.esc(c.label) + '</span><span class="t-micro" style="margin-left:auto">' +
+          (c.id === 'wechat' ? '微信安全支付' : c.id === 'alipay' ? '支付宝安全支付' : '银联云闪付') + '</span></label>';
+      }).join('');
+      $('payDriverNote').textContent = data.driver === 'mock'
+        ? '沙箱支付：确认后走真实签名回调链路，不产生真实扣款'
+        : '支付宝电脑网站支付（RSA2 签名）';
+      $('channelList').addEventListener('change', function (e) {
+        if (e.target.name === 'channel') state.channel = e.target.value;
+      });
+    });
+  }
+
+  function bindEvents() {
+    $('province').addEventListener('change', function () {
+      if (!state.useNew) return;
+      refreshQuote().catch(function (err) { L.toast(err.message, 'error'); });
+    });
+
+    $('couponForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      state.coupon = $('couponInput').value.trim().toUpperCase();
+      refreshQuote().then(function () {
+        if (state.coupon) L.toast('优惠码已应用', 'success');
+      }).catch(function (err) { L.toast(err.message, 'error'); });
+    });
+
+    $('submitBtn').addEventListener('click', submit);
+  }
+
+  function readAddress() {
+    var a = {
+      receiver: $('receiver').value.trim(),
+      phone: $('phone').value.trim(),
+      province: $('province').value,
+      city: $('city').value.trim(),
+      district: $('district').value.trim(),
+      detail: $('detail').value.trim(),
+    };
+    var missing = Object.keys(a).filter(function (k) { return !a[k]; });
+    if (missing.length) {
+      var names = { receiver: '收货人', phone: '手机号', province: '省份', city: '城市', district: '区县', detail: '详细地址' };
+      throw new Error('请填写' + names[missing[0]]);
+    }
+    if (!/^1[3-9]\d{9}$/.test(a.phone)) throw new Error('手机号格式不正确');
+    return a;
+  }
+
+  function submit() {
+    if (state.submitting) return;
+    var msg = $('formMsg');
+    msg.textContent = '';
+    msg.removeAttribute('data-tone');
+
+    var address;
+    try {
+      address = state.useNew ? readAddress() : (state.addresses.find(function (x) { return x.id === state.selectedAddressId; }) || readAddress());
+    } catch (err) {
+      msg.setAttribute('data-tone', 'error');
+      msg.textContent = err.message;
+      return;
+    }
+
+    state.submitting = true;
+    var btn = $('submitBtn');
+    btn.disabled = true;
+    btn.textContent = '正在创建订单…';
+
+    var idem = sessionStorage.getItem('lumen:idem');
+    if (!idem) {
+      idem = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+      sessionStorage.setItem('lumen:idem', idem);
+    }
+
+    L.api('/api/orders', {
+      method: 'POST',
+      body: { items: L.cart.toApiItems(state.items), address: address, couponCode: state.coupon || undefined },
+      headers: { 'idempotency-key': idem },
+    }).then(function (order) {
+      if (state.useNew) {
+        L.api('/api/addresses', { method: 'POST', body: address }).catch(function () {});
+      }
+      btn.textContent = '正在跳转支付…';
+      return L.api('/api/orders/' + order.orderNo + '/pay', { method: 'POST', body: { channel: state.channel } })
+        .then(function (pay) {
+          L.cart.clear();
+          sessionStorage.removeItem('lumen:idem');
+          location.href = pay.redirectUrl;
+        });
+    }).catch(function (err) {
+      state.submitting = false;
+      btn.disabled = false;
+      btn.textContent = '提交订单并支付';
+      msg.setAttribute('data-tone', 'error');
+      msg.textContent = err.message;
+      L.toast(err.message, 'error');
+      if (err.code === 'OUT_OF_STOCK') refreshQuote().catch(function () {});
+    });
+  }
+
+  boot();
+}());
+</script>
+</body>
+</html>

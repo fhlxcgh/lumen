@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F8FC">
+<title>订单详情 · LUMEN</title>
+<link rel="stylesheet" href="/assets/theme.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="topbar__brand" href="/"><span class="topbar__mark" aria-hidden="true"></span>LUMEN</a>
+  <nav class="topbar__nav" aria-label="快捷导航">
+    <a href="/">首页</a>
+    <a href="/account.html" data-active="true">我的订单</a>
+    <a href="/mock/carrier" target="_blank" rel="noopener">承运商台</a>
+  </nav>
+</header>
+
+<main class="wrap page">
+  <div id="boot" class="panel"><div class="skeleton" style="height:20px;width:220px"></div><div class="skeleton u-mt-4" style="height:120px"></div></div>
+
+  <div id="content" class="is-hidden stack">
+    <div class="page__head">
+      <div>
+        <p class="t-micro" id="orderNoLabel">订单号</p>
+        <h1 class="page__title" id="statusTitle">订单状态</h1>
+        <p class="page__desc" id="statusDesc"></p>
+      </div>
+      <div class="row" id="actions"></div>
+    </div>
+
+    <div class="layout-2">
+      <div class="stack">
+        <!-- 物流 -->
+        <section class="panel" id="shipPanel">
+          <div class="panel__head">
+            <div>
+              <h2 class="panel__title">物流轨迹</h2>
+              <p class="panel__desc" id="shipMeta">—</p>
+            </div>
+            <span class="chip" id="shipChip">—</span>
+          </div>
+          <div class="timeline" id="timeline"></div>
+          <p class="t-micro u-mt-4" id="shipNote"></p>
+        </section>
+
+        <!-- 商品 -->
+        <section class="panel">
+          <div class="panel__head">
+            <h2 class="panel__title">商品清单</h2>
+            <span class="t-micro" id="itemCount"></span>
+          </div>
+          <div id="items"></div>
+        </section>
+
+        <!-- 收货信息 -->
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">收货信息</h2></div>
+          <p class="line__name" id="addrName">—</p>
+          <p class="t-micro u-mt-2" id="addrDetail"></p>
+        </section>
+      </div>
+
+      <aside class="stack">
+        <section class="panel">
+          <div class="panel__head"><h2 class="panel__title">金额</h2><span class="chip" id="payChip">—</span></div>
+          <div class="sum-row"><span>商品小计</span><span class="price" id="sumSubtotal">¥0</span></div>
+          <div class="sum-row"><span>运费</span><span class="price" id="sumShipping">—</span></div>
+          <div class="sum-row" id="discountRow"><span>优惠</span><span class="price sum-row__neg" id="sumDiscount">—</span></div>
+          <div class="sum-row sum-row--total"><span>实付 / 应付</span><span class="price" id="sumTotal">¥0</span></div>
+          <div class="divider"></div>
+          <p class="t-micro" id="payMeta">—</p>
+        </section>
+
+        <section class="panel" id="refundPanel" hidden>
+          <div class="panel__head"><h2 class="panel__title">申请退款</h2></div>
+          <div class="field">
+            <label class="field__label" for="refundReason">退款原因</label>
+            <textarea class="textarea" id="refundReason" placeholder="例如：不想要了 / 尺寸不合适 / 商品有瑕疵"></textarea>
+          </div>
+          <div class="btn-row u-mt-3">
+            <button class="btn-primary" type="button" id="refundSubmit">提交申请</button>
+            <button class="btn-ghost" type="button" id="refundCancel">取消</button>
+          </div>
+          <p class="t-micro u-mt-3">申请提交后由客服审核，退款原路退回支付账户。</p>
+        </section>
+
+        <section class="panel" style="background:linear-gradient(160deg,#F7FBFF,#EFF7FE)">
+          <p class="t-micro" style="color:var(--ink-700);line-height:1.6">
+            需要帮助？服务时间 9:00–21:00<br>
+            订单号 <span class="mono" id="orderNoFoot">—</span>
+          </p>
+        </section>
+      </aside>
+    </div>
+  </div>
+</main>
+
+<script src="/assets/api.js"></script>
+<script>
+(function () {
+  'use strict';
+  var L = window.Lumen;
+  var $ = function (id) { return document.getElementById(id); };
+  var orderNo = L.qs('no');
+  var state = { order: null, timer: null };
+
+  if (!orderNo) { location.replace('/account.html'); return; }
+  if (!L.getToken()) { location.replace('/account.html?next=' + encodeURIComponent('/order.html?no=' + orderNo)); return; }
+
+  var DESCS = {
+    pending_payment: '请在 30 分钟内完成支付，超时订单会自动关闭并释放库存。',
+    paid: '支付已完成，仓库正在打包，出库后即可查看物流轨迹。',
+    shipped: '包裹已交给承运商，物流信息持续更新中。',
+    delivered: '包裹已签收，感谢选择 LUMEN。30 天内可申请无理由退换。',
+    refunding: '退款申请已提交，客服审核通过后原路退回。',
+    refunded: '退款已完成，款项将在 1–3 个工作日回到原支付账户。',
+    cancelled: '订单已取消，库存已释放。',
+  };
+
+  function load() {
+    L.api('/api/orders/' + encodeURIComponent(orderNo)).then(render).catch(function (err) {
+      $('boot').innerHTML = '<div class="empty"><p class="empty__title">' + L.esc(err.message) + '</p>' +
+        '<a class="btn-ghost u-mt-3" href="/account.html">返回我的订单</a></div>';
+    });
+  }
+
+  function render(order) {
+    state.order = order;
+    $('boot').classList.add('is-hidden');
+    $('content').classList.remove('is-hidden');
+
+    $('orderNoLabel').textContent = '订单号 ' + order.orderNo;
+    $('orderNoFoot').textContent = order.orderNo;
+    $('statusTitle').textContent = L.statusLabel(order.status);
+    $('statusDesc').textContent = DESCS[order.status] || '';
+
+    renderItems(order);
+    renderSummary(order);
+    renderAddress(order);
+    renderTracking(order);
+    renderActions(order);
+
+    // 未签收时轮询物流
+    clearTimeout(state.timer);
+    if (['paid', 'shipped'].includes(order.status)) {
+      state.timer = setTimeout(load, 10000);
+    }
+  }
+
+  function renderItems(order) {
+    $('itemCount').textContent = order.items.reduce(function (n, i) { return n + i.qty; }, 0) + ' 件';
+    var arts = { p1: '#art-halo', p2: '#art-airopen', p3: '#art-orb', p4: '#art-beam', p5: '#art-nest', p6: '#art-arc', p7: '#art-flow', p8: '#art-slate' };
+    $('items').innerHTML = order.items.map(function (it) {
+      return '<div class="line">' +
+        '<span class="line__thumb">' + L.artMarkup(arts[it.productId] || '#art-halo') + '</span>' +
+        '<div><p class="line__name">' + L.esc(it.name) + '</p><p class="line__meta">' + L.esc(it.skuName) + ' · ¥' +
+        (it.unitPriceCents / 100).toLocaleString('zh-CN') + ' × ' + it.qty + '</p></div>' +
+        '<span class="line__price">' + L.money(it.lineTotalCents) + '</span></div>';
+    }).join('');
+  }
+
+  function renderSummary(order) {
+    $('sumSubtotal').textContent = L.money(order.subtotalCents);
+    $('sumShipping').textContent = order.shippingCents === 0 ? '免运费' : L.money(order.shippingCents);
+    $('discountRow').style.display = order.discountCents > 0 ? '' : 'none';
+    $('sumDiscount').textContent = '-' + L.money(order.discountCents);
+    $('sumTotal').textContent = L.money(order.totalCents);
+
+    if (order.payment) {
+      $('payChip').textContent = order.payment.status === 'succeeded' ? '支付成功' : order.payment.status === 'refunded' ? '已退款' : '待支付';
+      $('payChip').className = 'chip chip--' + order.payment.status;
+      $('payMeta').textContent = (order.payment.channel === 'wechat' ? '微信支付' : order.payment.channel === 'alipay' ? '支付宝' : '银联云闪付') +
+        ' · 支付单 ' + order.payment.intentNo + (order.payment.paidAt ? ' · ' + L.dateTime(order.payment.paidAt) : '');
+    } else {
+      $('payChip').textContent = '未支付';
+      $('payChip').className = 'chip chip--pending_payment';
+      $('payMeta').textContent = '尚未创建支付单';
+    }
+  }
+
+  function renderAddress(order) {
+    var a = order.address || {};
+    $('addrName').textContent = (a.receiver || '') + ' · ' + (a.phone || '');
+    $('addrDetail').textContent = [a.province, a.city, a.district, a.detail].filter(Boolean).join('');
+  }
+
+  function renderTracking(order) {
+    var s = order.shipment;
+    if (!s) {
+      $('shipChip').textContent = '待发货';
+      $('shipChip').className = 'chip chip--created';
+      $('shipMeta').textContent = '支付完成后自动向承运商下单';
+      $('timeline').innerHTML = '<p class="t-micro">暂无物流轨迹。支付成功后系统会自动生成运单。</p>';
+      $('shipNote').textContent = '';
+      return;
+    }
+    $('shipChip').textContent = L.statusLabel(s.status);
+    $('shipChip').className = 'chip chip--' + s.status;
+    $('shipMeta').textContent = s.carrierName + ' · 运单号 ' + s.trackingNo;
+
+    var events = s.events.slice().reverse();
+    $('timeline').innerHTML = events.map(function (e, i) {
+      return '<div class="timeline__item"' + (i === 0 ? ' data-current="true"' : '') + '>' +
+        '<p class="timeline__title">' + L.esc(e.description) + '</p>' +
+        '<p class="timeline__meta">' + L.dateTime(e.happenedAt) + (e.location ? ' · ' + L.esc(e.location) : '') + '</p>' +
+      '</div>';
+    }).join('') || '<p class="t-micro">暂无轨迹</p>';
+
+    $('shipNote').innerHTML = '沙箱环境可到 <a href="/mock/carrier" target="_blank" rel="noopener">承运商控制台</a> 推送下一站轨迹，页面会每 10 秒自动刷新。';
+  }
+
+  function renderActions(order) {
+    var html = '';
+    if (order.status === 'pending_payment') {
+      html += '<button class="btn-primary" type="button" id="payBtn">继续支付</button>';
+      html += '<button class="btn-ghost" type="button" id="cancelBtn">取消订单</button>';
+    }
+    if (['paid', 'shipped', 'delivered'].includes(order.status)) {
+      html += '<button class="btn-ghost" type="button" id="refundBtn">申请退款</button>';
+    }
+    html += '<a class="btn-quiet" href="/account.html">全部订单</a>';
+    $('actions').innerHTML = html;
+
+    var payBtn = $('payBtn');
+    if (payBtn) payBtn.addEventListener('click', function () {
+      payBtn.disabled = true;
+      L.api('/api/orders/' + order.orderNo + '/pay', { method: 'POST', body: { channel: order.payment ? order.payment.channel : 'wechat' } })
+        .then(function (pay) { location.href = pay.redirectUrl; })
+        .catch(function (err) { payBtn.disabled = false; L.toast(err.message, 'error'); load(); });
+    });
+
+    var cancelBtn = $('cancelBtn');
+    if (cancelBtn) cancelBtn.addEventListener('click', function () {
+      if (!confirm('确认取消该订单？库存会立即释放。')) return;
+      cancelBtn.disabled = true;
+      L.api('/api/orders/' + order.orderNo + '/cancel', { method: 'POST' })
+        .then(function () { L.toast('订单已取消', 'success'); load(); })
+        .catch(function (err) { cancelBtn.disabled = false; L.toast(err.message, 'error'); });
+    });
+
+    var refundBtn = $('refundBtn');
+    if (refundBtn) refundBtn.addEventListener('click', function () {
+      $('refundPanel').hidden = false;
+      $('refundReason').focus();
+    });
+    $('refundCancel').addEventListener('click', function () { $('refundPanel').hidden = true; });
+    $('refundSubmit').addEventListener('click', function () {
+      var reason = $('refundReason').value.trim();
+      var btn = $('refundSubmit');
+      btn.disabled = true;
+      L.api('/api/orders/' + order.orderNo + '/refund', { method: 'POST', body: { reason: reason || '用户申请退款' } })
+        .then(function () { L.toast('退款申请已提交', 'success'); $('refundPanel').hidden = true; load(); })
+        .catch(function (err) { btn.disabled = false; L.toast(err.message, 'error'); });
+    });
+  }
+
+  load();
+}());
+</script>
+</body>
+</html>

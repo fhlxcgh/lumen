@@ -1,0 +1,24 @@
+{
+  "name": "lumen-shop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LUMEN 电商全栈：商品/订单/库存 + 支付 + 物流（Adapters）",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --experimental-sqlite --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --experimental-sqlite --disable-warning=ExperimentalWarning --watch src/server.js",
+    "seed": "node --experimental-sqlite --disable-warning=ExperimentalWarning src/db/seed.js --force",
+    "test": "node --experimental-sqlite --disable-warning=ExperimentalWarning --test tests/unit.test.js tests/api.test.js",
+    "test:api": "node --experimental-sqlite --disable-warning=ExperimentalWarning --test tests/api.test.js",
+    "test:unit": "node --experimental-sqlite --disable-warning=ExperimentalWarning --test tests/unit.test.js",
+    "demo": "node --experimental-sqlite --disable-warning=ExperimentalWarning scripts/demo.js",
+    "e2e": "node scripts/e2e.js",
+    "shots": "node scripts/shoot.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

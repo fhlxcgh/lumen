@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F8FC">
+<title>我的账户 · LUMEN</title>
+<link rel="stylesheet" href="/assets/theme.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="topbar__brand" href="/"><span class="topbar__mark" aria-hidden="true"></span>LUMEN</a>
+  <nav class="topbar__nav" aria-label="快捷导航">
+    <a href="/">首页</a>
+    <a href="/checkout.html">购物车结算</a>
+    <a href="/admin.html">运营后台</a>
+  </nav>
+</header>
+
+<main class="wrap page">
+  <!-- 未登录：登录 / 注册 -->
+  <section id="authView" class="auth-card is-hidden">
+    <div class="panel">
+      <h1 class="page__title" style="font-size:1.875rem">欢迎回到 LUMEN</h1>
+      <p class="page__desc u-mt-2">登录后可查看订单、物流进度与退款状态。</p>
+
+      <div class="auth-tabs u-mt-5" role="tablist" aria-label="登录或注册">
+        <button type="button" role="tab" data-tab="login" data-active="true">登录</button>
+        <button type="button" role="tab" data-tab="register">注册</button>
+      </div>
+
+      <form id="loginForm" class="stack" novalidate>
+        <div class="field">
+          <label class="field__label" for="loginEmail">邮箱</label>
+          <input class="input" id="loginEmail" type="email" autocomplete="username" placeholder="name@example.com" required>
+        </div>
+        <div class="field">
+          <label class="field__label" for="loginPassword">密码</label>
+          <input class="input" id="loginPassword" type="password" autocomplete="current-password" placeholder="至少 8 位，含字母与数字" required>
+        </div>
+        <button class="btn-primary btn-block" type="submit" id="loginBtn">登录</button>
+        <p class="form-msg" id="loginMsg" role="status"></p>
+      </form>
+
+      <form id="registerForm" class="stack is-hidden" novalidate>
+        <div class="field">
+          <label class="field__label" for="regName">昵称</label>
+          <input class="input" id="regName" autocomplete="nickname" placeholder="怎么称呼你" required>
+        </div>
+        <div class="field">
+          <label class="field__label" for="regEmail">邮箱</label>
+          <input class="input" id="regEmail" type="email" autocomplete="email" placeholder="name@example.com" required>
+        </div>
+        <div class="field">
+          <label class="field__label" for="regPassword">密码</label>
+          <input class="input" id="regPassword" type="password" autocomplete="new-password" placeholder="8–72 位，需含字母与数字" required>
+        </div>
+        <button class="btn-primary btn-block" type="submit" id="registerBtn">创建账户</button>
+        <p class="form-msg" id="registerMsg" role="status"></p>
+      </form>
+
+      <p class="t-micro u-mt-4">演示提示：登录密码使用 scrypt 加盐哈希存储，接口签发 HS256 JWT。</p>
+    </div>
+  </section>
+
+  <!-- 已登录：订单列表 -->
+  <section id="accountView" class="is-hidden">
+    <div class="page__head">
+      <div>
+        <p class="t-micro">我的账户</p>
+        <h1 class="page__title" id="userName">—</h1>
+        <p class="page__desc" id="userEmail">—</p>
+      </div>
+      <div class="row">
+        <a class="btn-ghost" href="/checkout.html">去结算</a>
+        <button class="btn-quiet" type="button" id="logoutBtn">退出登录</button>
+      </div>
+    </div>
+
+    <section class="panel u-mt-4">
+      <div class="panel__head">
+        <div>
+          <h2 class="panel__title">我的订单</h2>
+          <p class="panel__desc">最近 20 笔；点击查看物流轨迹与退款进度。</p>
+        </div>
+        <button class="btn-sm" type="button" id="refreshBtn">刷新</button>
+      </div>
+      <div id="orders"><div class="skeleton" style="height:80px"></div></div>
+    </section>
+  </section>
+</main>
+
+<script src="/assets/api.js"></script>
+<script>
+(function () {
+  'use strict';
+  var L = window.Lumen;
+  var $ = function (id) { return document.getElementById(id); };
+  var next = L.qs('next') || '/';
+
+  function showAuth() {
+    $('authView').classList.remove('is-hidden');
+    $('accountView').classList.add('is-hidden');
+  }
+
+  function showAccount(user) {
+    $('authView').classList.add('is-hidden');
+    $('accountView').classList.remove('is-hidden');
+    $('userName').textContent = '你好，' + user.name;
+    $('userEmail').textContent = user.email;
+    loadOrders();
+  }
+
+  function loadOrders() {
+    $('orders').innerHTML = '<div class="skeleton" style="height:80px"></div>';
+    L.api('/api/orders').then(function (list) {
+      if (!list.length) {
+        $('orders').innerHTML = '<div class="empty"><span class="empty__icon">📦</span>' +
+          '<p class="empty__title">还没有订单</p><p class="empty__desc">从本周主推里挑一件开始。</p>' +
+          '<a class="btn-primary u-mt-3" href="/#catalog">去逛逛</a></div>';
+        return;
+      }
+      $('orders').innerHTML = list.map(function (o) {
+        var count = o.items.reduce(function (n, i) { return n + i.qty; }, 0);
+        return '<a class="line" href="/order.html?no=' + encodeURIComponent(o.orderNo) + '" style="color:inherit">' +
+          '<span class="line__thumb">' + L.artMarkup(itemArt(o.items[0])) + '</span>' +
+          '<div><p class="line__name">' + L.esc(o.items[0].name) + (o.items.length > 1 ? ' 等 ' + count + ' 件' : '') + '</p>' +
+          '<p class="line__meta">' + o.orderNo + ' · ' + L.dateTime(o.createdAt) + '</p></div>' +
+          '<span style="display:flex;align-items:center;gap:12px"><span class="chip chip--' + o.status + '">' + L.statusLabel(o.status) + '</span>' +
+          '<span class="line__price">' + L.money(o.totalCents) + '</span></span></a>';
+      }).join('');
+    }).catch(function (err) {
+      $('orders').innerHTML = '<p class="t-micro">' + L.esc(err.message) + '</p>';
+    });
+  }
+
+  function itemArt(item) {
+    var map = { p1: '#art-halo', p2: '#art-airopen', p3: '#art-orb', p4: '#art-beam', p5: '#art-nest', p6: '#art-arc', p7: '#art-flow', p8: '#art-slate' };
+    return (item && map[item.productId]) || '#art-halo';
+  }
+
+  // ---- 登录 / 注册 ----
+  document.querySelectorAll('.auth-tabs button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.auth-tabs button').forEach(function (b) { b.removeAttribute('data-active'); });
+      btn.setAttribute('data-active', 'true');
+      var isLogin = btn.dataset.tab === 'login';
+      $('loginForm').classList.toggle('is-hidden', !isLogin);
+      $('registerForm').classList.toggle('is-hidden', isLogin);
+    });
+  });
+
+  $('loginForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = $('loginMsg');
+    msg.textContent = '';
+    var btn = $('loginBtn');
+    btn.disabled = true; btn.textContent = '登录中…';
+    L.api('/api/auth/login', { method: 'POST', body: { email: $('loginEmail').value.trim(), password: $('loginPassword').value } })
+      .then(function (data) {
+        L.setSession(data.token, data.user);
+        if (next && next !== '/account.html') { location.href = next; return; }
+        showAccount(data.user);
+      })
+      .catch(function (err) {
+        msg.setAttribute('data-tone', 'error');
+        msg.textContent = err.message;
+      })
+      .finally(function () { btn.disabled = false; btn.textContent = '登录'; });
+  });
+
+  $('registerForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var msg = $('registerMsg');
+    msg.textContent = '';
+    var btn = $('registerBtn');
+    btn.disabled = true; btn.textContent = '创建中…';
+    L.api('/api/auth/register', {
+      method: 'POST',
+      body: { name: $('regName').value.trim(), email: $('regEmail').value.trim(), password: $('regPassword').value },
+    })
+      .then(function (data) {
+        L.setSession(data.token, data.user);
+        L.toast('账户已创建', 'success');
+        if (next && next !== '/account.html') { location.href = next; return; }
+        showAccount(data.user);
+      })
+      .catch(function (err) {
+        msg.setAttribute('data-tone', 'error');
+        msg.textContent = err.message;
+      })
+      .finally(function () { btn.disabled = false; btn.textContent = '创建账户'; });
+  });
+
+  $('logoutBtn').addEventListener('click', function () {
+    L.clearSession();
+    L.toast('已退出登录');
+    showAuth();
+  });
+
+  $('refreshBtn').addEventListener('click', loadOrders);
+
+  // ---- 启动 ----
+  if (!L.getToken()) { showAuth(); return; }
+  L.api('/api/auth/me').then(function (data) {
+    showAccount(data.user);
+  }).catch(function () {
+    L.clearSession();
+    showAuth();
+  });
+}());
+</script>
+</body>
+</html>
